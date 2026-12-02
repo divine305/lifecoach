@@ -292,15 +292,41 @@ Deno.serve(async (request) => {
     global: { headers: { authorization: `Bearer ${accessToken}` } },
     auth: { autoRefreshToken: false, persistSession: false },
   })
-  const { data: userResult, error: userError } = await client.auth.getUser(accessToken)
-  if (userError) {
-    console.error(`AI coach auth verification failed: ${userError.message}`)
-    return jsonResponse(401, { error: `Could not verify your sign-in session: ${userError.message}` }, origin)
+  const authUrl = new URL('/auth/v1/user', supabaseUrl)
+  let authResponse: Response
+  try {
+    authResponse = await fetch(authUrl, {
+      headers: { apikey: anonKey, authorization: `Bearer ${accessToken}` },
+    })
+  } catch (error: unknown) {
+    console.error(`AI coach could not reach Supabase Auth at ${authUrl.origin}: ${errorText(error)}`)
+    return jsonResponse(502, { error: `Could not reach Supabase Auth at ${authUrl.host}.` }, origin)
   }
-  if (!userResult.user) {
-    return jsonResponse(401, { error: 'Supabase Auth did not return a user for this session.' }, origin)
+
+  const authContentType = authResponse.headers.get('content-type') ?? 'unknown content type'
+  if (!authContentType.toLowerCase().includes('application/json')) {
+    console.error(`AI coach Auth endpoint returned HTTP ${authResponse.status} (${authContentType}) from ${authUrl.origin}.`)
+    return jsonResponse(502, {
+      error: `Supabase Auth returned a non-JSON response (HTTP ${authResponse.status}, ${authContentType}) from ${authUrl.host}. Check the function's Supabase URL configuration.`,
+    }, origin)
   }
-  const userId = userResult.user.id
+
+  const authPayload: unknown = await authResponse.json()
+  if (!authResponse.ok) {
+    const authMessage = typeof authPayload === 'object' && authPayload !== null &&
+      'message' in authPayload && typeof authPayload.message === 'string'
+      ? authPayload.message
+      : `HTTP ${authResponse.status}`
+    console.error(`AI coach sign-in verification failed: ${authMessage}`)
+    return jsonResponse(401, { error: `Supabase rejected your sign-in session: ${authMessage}` }, origin)
+  }
+
+  if (typeof authPayload !== 'object' || authPayload === null ||
+    !('id' in authPayload) || typeof authPayload.id !== 'string') {
+    console.error('AI coach Auth endpoint returned a response without a user id.')
+    return jsonResponse(502, { error: 'Supabase Auth returned an invalid user response.' }, origin)
+  }
+  const userId = authPayload.id
 
   try {
     let conversation: { id: string; title: string; created_at: string; updated_at: string } | null = null
