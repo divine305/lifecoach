@@ -9,6 +9,7 @@ export type AuthContextValue = {
   preferences: UserPreferencesRow | null
   isConfigured: boolean
   isLoading: boolean
+  isAuthTransitioning: boolean
   authError: string | null
   profileError: string | null
   refreshProfile: () => Promise<boolean>

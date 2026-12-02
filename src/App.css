@@ -2,6 +2,10 @@
   min-height: 100vh;
 }
 
+body > iframe#nl-badge-frame {
+  z-index: 19 !important;
+}
+
 .app-shell {
   --page-bg: #0b0d14;
   --sidebar-bg: #0e111a;
@@ -1719,6 +1723,7 @@
 
 .page-loading {
   position: relative;
+  z-index: 20;
   display: flex;
   min-height: 100vh;
   flex-direction: column;
@@ -1751,7 +1756,7 @@
 
 .page-loading-ring-outer {
   inset: 5px;
-  animation: lifeos-ring-rotate 7s linear infinite;
+  animation: lifeos-ring-rotate 5s linear infinite;
 }
 
 .page-loading-ring-inner {
@@ -4454,10 +4459,6 @@
     z-index: 24;
   }
 
-  body > iframe#nl-badge-frame {
-    z-index: 23 !important;
-  }
-
   .mobile-bottom-link {
     min-height: 44px;
     font-size: 10px;
@@ -4524,6 +4525,7 @@
 
   .mobile-menu,
   .mobile-close,
+  .sign-out-button,
   .topbar-search,
   .theme-toggle,
   .topbar-create {

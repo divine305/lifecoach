@@ -64,7 +64,7 @@ function RequireAuth() {
 function App() {
   const [initialTheme] = useState(getInitialTheme)
   const [themeOverride, setThemeOverride] = useState<{ userId: string | null; theme: 'dark' | 'light' } | null>(null)
-  const { preferences, updateThemePreference, user } = useAuth()
+  const { preferences, updateThemePreference, user, isAuthTransitioning } = useAuth()
   const theme = themeOverride?.userId === (user?.id ?? null)
     ? themeOverride.theme
     : preferences?.theme ?? initialTheme
@@ -79,6 +79,8 @@ function App() {
     setAppTheme(next)
     return user ? updateThemePreference(next) : null
   }
+
+  if (isAuthTransitioning) return <LoadingPage />
 
   return (
     <Suspense fallback={<LoadingPage />}>
