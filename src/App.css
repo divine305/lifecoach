@@ -4425,3 +4425,238 @@
     align-self: center;
   }
 }
+
+@media (max-width: 680px) {
+  .app-shell {
+    overflow-x: clip;
+  }
+
+  .main-panel {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  }
+
+  .sidebar {
+    width: min(320px, calc(100vw - 32px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .side-nav {
+    min-height: 0;
+  }
+
+  .nav-link {
+    min-height: 44px;
+  }
+
+  .mobile-bottom-nav {
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    z-index: 24;
+  }
+
+  body > iframe#nl-badge-frame {
+    z-index: 23 !important;
+  }
+
+  .mobile-bottom-link {
+    min-height: 44px;
+    font-size: 10px;
+  }
+
+  .topbar {
+    height: 60px;
+    padding: 0 12px;
+  }
+
+  .topbar-leading {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .breadcrumbs {
+    min-width: 0;
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .topbar-actions {
+    flex: 0 0 auto;
+    gap: 2px;
+  }
+
+  .mobile-menu,
+  .mobile-close,
+  .topbar-search,
+  .theme-toggle,
+  .topbar-create {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .notification-button {
+    display: none;
+  }
+
+  .page-content {
+    min-width: 0;
+    padding: 22px 16px 26px;
+  }
+
+  .workspace-page-heading p,
+  .panel-heading p {
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .panel-heading h2 {
+    font-size: 15px;
+    line-height: 1.35;
+  }
+
+  .dashboard-welcome {
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .dashboard-welcome > div:first-child {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .dashboard-welcome h1 {
+    max-width: 100%;
+    font-size: clamp(23px, 6.5vw, 27px);
+    line-height: 1.24;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-welcome p {
+    max-width: 34ch;
+    font-size: 13px;
+  }
+
+  .dashboard-quick-actions {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .dashboard-quick-actions .button,
+  .main-panel .button:not(.icon-button),
+  .main-panel .text-button,
+  .auth-page .button,
+  .onboarding-page .button {
+    min-height: 44px;
+    font-size: 12px;
+  }
+
+  .stat-card {
+    min-width: 0;
+    padding: 12px;
+  }
+
+  .stat-top {
+    gap: 6px;
+    font-size: 11px;
+  }
+
+  .stat-foot,
+  .dashboard-footnote {
+    font-size: 10px;
+    line-height: 1.45;
+  }
+
+  .agenda-info strong,
+  .task-copy strong {
+    font-size: 11px;
+  }
+
+  .task-copy small,
+  .task-time,
+  .rhythm-note {
+    font-size: 10px;
+  }
+
+  .workspace-field {
+    font-size: 12px;
+  }
+
+  .main-panel input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  .main-panel select,
+  .main-panel textarea,
+  .auth-page input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  .onboarding-page input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+  .onboarding-page select,
+  .onboarding-page textarea {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .workspace-submit,
+  .auth-submit {
+    min-height: 46px;
+    font-size: 13px;
+  }
+
+  .workspace-record {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .workspace-record-copy strong {
+    font-size: 12px;
+  }
+
+  .workspace-record-copy small,
+  .workspace-record-copy p {
+    font-size: 11px;
+  }
+
+  .workspace-record-status {
+    font-size: 10px;
+  }
+
+  .workspace-delete {
+    width: 40px;
+    height: 40px;
+  }
+
+  .workspace-record-link {
+    min-height: 40px;
+    font-size: 11px;
+  }
+
+  .add-task-form {
+    min-height: 48px;
+    height: auto;
+  }
+
+  .add-task-form .icon-button {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ai-thread-panel {
+    height: min(620px, calc(100dvh - 270px));
+    min-height: min(420px, calc(100dvh - 290px));
+  }
+
+  .ai-composer textarea,
+  .search-field input {
+    font-size: 16px;
+  }
+
+  .ai-send-button {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 12px;
+  }
+
+  .ai-privacy-note {
+    font-size: 10px;
+    line-height: 1.5;
+  }
+}
