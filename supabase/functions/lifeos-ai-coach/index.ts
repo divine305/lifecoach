@@ -293,7 +293,13 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   })
   const { data: userResult, error: userError } = await client.auth.getUser(accessToken)
-  if (userError || !userResult.user) return jsonResponse(401, { error: 'Your sign-in session is invalid or expired.' }, origin)
+  if (userError) {
+    console.error(`AI coach auth verification failed: ${userError.message}`)
+    return jsonResponse(401, { error: `Could not verify your sign-in session: ${userError.message}` }, origin)
+  }
+  if (!userResult.user) {
+    return jsonResponse(401, { error: 'Supabase Auth did not return a user for this session.' }, origin)
+  }
   const userId = userResult.user.id
 
   try {
