@@ -4,4 +4,4 @@ project_id = "lifeos"
 verify_jwt = false
 
 [functions.lifeos-ai-coach]
-verify_jwt = true
+verify_jwt = false
