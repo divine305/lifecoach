@@ -83,7 +83,24 @@ function metadataWithProposalStatus(metadata: Json, proposalId: string): Json {
   } as Json
 }
 
-function sendErrorMessage(error: unknown) {
+async function responseErrorMessage(response: Response) {
+  try {
+    const body: unknown = await response.clone().json()
+    if (!isRecord(body)) return null
+    if (typeof body.error === 'string' && body.error.trim()) return body.error
+    if (typeof body.message === 'string' && body.message.trim()) return body.message
+  } catch {
+    return null
+  }
+  return null
+}
+
+async function sendErrorMessage(error: unknown) {
+  if (isRecord(error) && error.context instanceof Response) {
+    const detail = await responseErrorMessage(error.context)
+    if (detail) return detail
+  }
+
   const message = messageFromError(error, 'The AI coach could not respond.')
   if (/failed to fetch|network|load failed/i.test(message)) {
     return 'Could not reach the AI coach. Check your connection and confirm the Supabase AI coach function is deployed.'
@@ -214,7 +231,7 @@ function CoachThread({
       onConversationUpdated(exchange.conversation)
       setDraft('')
     } catch (error: unknown) {
-      setThreadError(sendErrorMessage(error))
+      setThreadError(await sendErrorMessage(error))
     } finally {
       setSending(false)
     }
