@@ -4480,8 +4480,46 @@
   }
 
   .topbar-actions {
+    position: relative;
     flex: 0 0 auto;
     gap: 2px;
+  }
+
+  .search-container {
+    position: absolute;
+    z-index: 12;
+    top: calc(100% + 8px);
+    right: 0;
+    width: min(320px, calc(100vw - 48px));
+  }
+
+  .search-field {
+    width: 100%;
+    min-width: 0;
+    height: 48px;
+    padding: 0 6px 0 12px;
+  }
+
+  .search-field input {
+    min-width: 0;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .search-close {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .search-result {
+    min-height: 44px;
+    font-size: 12px;
+  }
+
+  .search-no-results {
+    font-size: 12px;
   }
 
   .mobile-menu,
