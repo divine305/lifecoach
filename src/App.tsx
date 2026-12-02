@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Command } from 'lucide-react'
 import { AppShell } from './components/AppShell'
 import { useAuth } from './contexts/useAuth'
 import './App.css'
@@ -18,7 +19,17 @@ function getInitialTheme(): 'dark' | 'light' {
 }
 
 function LoadingPage() {
-  return <div className="page-loading" role="status">Preparing your workspace…</div>
+  return (
+    <main className="page-loading" role="status" aria-label="Preparing your LifeOS workspace">
+      <div className="page-loading-emblem" aria-hidden="true">
+        <span className="page-loading-ring page-loading-ring-outer" />
+        <span className="page-loading-ring page-loading-ring-inner" />
+        <span className="brand-mark page-loading-mark"><Command size={24} strokeWidth={2.3} /></span>
+      </div>
+      <span className="page-loading-wordmark">life<span className="brand-light">os</span></span>
+      <p className="page-loading-caption">Preparing your workspace…</p>
+    </main>
+  )
 }
 
 function AuthProblem({ message, onRetry }: { message: string; onRetry: () => void }) {

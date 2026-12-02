@@ -1718,12 +1718,86 @@
 }
 
 .page-loading {
-  display: grid;
+  position: relative;
+  display: flex;
   min-height: 100vh;
-  place-items: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  overflow: hidden;
   color: #a9a2c2;
-  background: #0b0d14;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(116, 79, 205, 0.13), transparent 34%),
+    #0b0d14;
   font-size: 12px;
+}
+
+.page-loading-emblem {
+  position: relative;
+  display: grid;
+  width: 92px;
+  height: 92px;
+  margin-bottom: 4px;
+  place-items: center;
+}
+
+.page-loading-ring {
+  position: absolute;
+  border: 1px solid rgba(164, 134, 255, 0.2);
+  border-radius: 27px;
+  transform: rotate(45deg);
+}
+
+.page-loading-ring-outer {
+  inset: 5px;
+  animation: lifeos-ring-rotate 7s linear infinite;
+}
+
+.page-loading-ring-inner {
+  inset: 15px;
+  border-color: rgba(164, 134, 255, 0.32);
+  border-style: dashed;
+  border-radius: 20px;
+  animation: lifeos-ring-rotate 5s linear infinite reverse;
+}
+
+.page-loading-mark {
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  box-shadow: 0 0 34px rgba(123, 80, 227, 0.48);
+  animation: lifeos-mark-breathe 1.8s ease-in-out infinite;
+}
+
+.page-loading-wordmark {
+  color: #f5f2ff;
+  font-size: 23px;
+  font-weight: 730;
+  letter-spacing: -0.9px;
+  animation: lifeos-loading-reveal 500ms ease-out both;
+}
+
+.page-loading-caption {
+  margin: 0;
+  color: #a9a2c2;
+  font-size: 12px;
+  animation: lifeos-loading-reveal 650ms 80ms ease-out both;
+}
+
+@keyframes lifeos-ring-rotate {
+  to { transform: rotate(405deg); }
+}
+
+@keyframes lifeos-mark-breathe {
+  0%, 100% { transform: scale(0.96); }
+  50% { transform: scale(1.05); }
+}
+
+@keyframes lifeos-loading-reveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .module-heading {
