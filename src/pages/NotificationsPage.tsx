@@ -3,6 +3,8 @@ import { RecordWorkspace } from '../components/RecordWorkspace'
 import { useOwnedRows } from '../lib/ownedRows'
 import { supabase } from '../lib/supabase'
 
+const webPushPublicKey = import.meta.env.VITE_WEB_PUSH_PUBLIC_KEY?.trim() ?? ''
+
 function notificationRoute(actionUrl: string | null) {
   const allowedRoutes = new Set([
     '/dashboard',
@@ -25,10 +27,43 @@ function toDateTimeLocal(value: string | null) {
   return local.toISOString().slice(0, 16)
 }
 
+function pushIsSupported() {
+  return typeof Notification !== 'undefined'
+    && 'serviceWorker' in navigator
+    && 'PushManager' in window
+}
+
+function decodeBase64Url(value: string) {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/')
+  const decoded = atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '='))
+  const bytes = new Uint8Array(decoded.length)
+  for (let index = 0; index < decoded.length; index += 1) bytes[index] = decoded.charCodeAt(index)
+  return bytes
+}
+
+function encodeBase64Url(value: ArrayBuffer) {
+  const bytes = new Uint8Array(value)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+function messageFromError(error: unknown) {
+  if (error instanceof Error) return error.message
+  if (typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string') {
+    return error.message
+  }
+  return 'Push notifications could not be configured.'
+}
+
 export function NotificationsPage() {
   const [notificationPermission, setNotificationPermission] = useState(
-    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission,
+    pushIsSupported() ? Notification.permission : 'unsupported',
   )
+  const [pushEnabled, setPushEnabled] = useState(false)
+  const [pushChecking, setPushChecking] = useState(pushIsSupported())
+  const [pushBusy, setPushBusy] = useState(false)
+  const [pushError, setPushError] = useState<string | null>(null)
 
   const loadNotifications = useCallback(async (userId: string) => {
     if (!supabase) throw new Error('Supabase is not configured.')
@@ -39,55 +74,84 @@ export function NotificationsPage() {
   const { rows, userId, loading, error, updateRows, retry } = useOwnedRows(loadNotifications)
 
   useEffect(() => {
-    if (!rows.length || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    if (!pushIsSupported()) return
+    let active = true
+    void navigator.serviceWorker.ready
+      .then((registration) => registration.pushManager.getSubscription())
+      .then((subscription) => {
+        if (!active) return
+        setPushEnabled(Boolean(subscription))
+        setNotificationPermission(Notification.permission)
+        setPushChecking(false)
+      })
+      .catch((error: unknown) => {
+        if (!active) return
+        setPushError(messageFromError(error))
+        setPushChecking(false)
+      })
+    return () => { active = false }
+  }, [])
 
-    const deliverDueReminders = async () => {
-      const now = Date.now()
-      const due = rows.filter((reminder) =>
-        reminder.remind_at
-        && !reminder.delivered_at
-        && !reminder.read_at
-        && new Date(reminder.remind_at).getTime() <= now,
-      )
+  const enablePushNotifications = async () => {
+    setPushBusy(true)
+    setPushError(null)
+    try {
+      if (!userId || !supabase) throw new Error('Sign in to enable push notifications.')
+      if (!pushIsSupported()) throw new Error('This browser does not support web push notifications.')
+      if (!webPushPublicKey) throw new Error('Push notifications are not configured for this site yet.')
 
-      for (const reminder of due) {
-        const notification = new Notification(reminder.title, {
-          body: reminder.body || 'Your LifeOS reminder is due.',
-          tag: `lifeos-${reminder.id}`,
-          data: { actionUrl: notificationRoute(reminder.action_url) ?? '/notifications' },
+      const permission = await Notification.requestPermission()
+      setNotificationPermission(permission)
+      if (permission !== 'granted') throw new Error('Allow notifications in your browser settings to receive reminders.')
+
+      const registration = await navigator.serviceWorker.ready
+      let subscription = await registration.pushManager.getSubscription()
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: decodeBase64Url(webPushPublicKey),
         })
-        notification.onclick = () => {
-          window.focus()
-          const actionUrl = notificationRoute(reminder.action_url) ?? '/notifications'
-          window.location.assign(actionUrl)
-        }
-
-        if (!supabase || !userId) continue
-        const { data, error: updateError } = await supabase
-          .from('notifications')
-          .update({ delivered_at: new Date().toISOString() })
-          .eq('id', reminder.id)
-          .eq('user_id', userId)
-          .select('*')
-          .single()
-        if (!updateError && data) {
-          updateRows((currentRows) => currentRows.map((row) => row.id === reminder.id ? data : row))
-        }
       }
-    }
 
-    void deliverDueReminders()
-    const interval = window.setInterval(() => void deliverDueReminders(), 30_000)
-    return () => window.clearInterval(interval)
-  }, [rows, updateRows, userId])
-
-  const enableBrowserNotifications = async () => {
-    if (typeof Notification === 'undefined') {
-      setNotificationPermission('unsupported')
-      return
+      const p256dh = subscription.getKey('p256dh')
+      const auth = subscription.getKey('auth')
+      if (!p256dh || !auth) throw new Error('The browser did not provide the required push encryption keys.')
+      const { error } = await supabase.functions.invoke('manage-push-subscription', {
+        body: {
+          action: 'subscribe',
+          endpoint: subscription.endpoint,
+          keys: { p256dh: encodeBase64Url(p256dh), auth: encodeBase64Url(auth) },
+        },
+      })
+      if (error) throw error
+      setPushEnabled(true)
+    } catch (error: unknown) {
+      setPushError(messageFromError(error))
+    } finally {
+      setPushBusy(false)
     }
-    const permission = await Notification.requestPermission()
-    setNotificationPermission(permission)
+  }
+
+  const disablePushNotifications = async () => {
+    setPushBusy(true)
+    setPushError(null)
+    try {
+      if (!userId || !supabase) throw new Error('Sign in to manage push notifications.')
+      const registration = await navigator.serviceWorker.ready
+      const subscription = await registration.pushManager.getSubscription()
+      if (subscription) {
+        const { error } = await supabase.functions.invoke('manage-push-subscription', {
+          body: { action: 'unsubscribe', endpoint: subscription.endpoint },
+        })
+        if (error) throw error
+        await subscription.unsubscribe()
+      }
+      setPushEnabled(false)
+    } catch (error: unknown) {
+      setPushError(messageFromError(error))
+    } finally {
+      setPushBusy(false)
+    }
   }
 
   const saveReminder = async (id: string | null, values: Record<string, string>) => {
@@ -100,6 +164,7 @@ export function NotificationsPage() {
       read_at: null,
       remind_at: values.remind_at ? new Date(values.remind_at).toISOString() : null,
       delivered_at: null,
+      push_claimed_at: null,
     }
     if (id) {
       const current = rows.find((row) => row.id === id)
@@ -134,12 +199,12 @@ export function NotificationsPage() {
   return (
     <RecordWorkspace
       title="Reminders"
-    description="Create private reminders with an optional time. Browser notifications are delivered while LifeOS is open."
+      description="Create private reminders with an optional time and get push notifications, even when LifeOS is closed."
       fields={[
         { name: 'title', label: 'Reminder', type: 'text', required: true },
         { name: 'notification_type', label: 'Category', type: 'text', placeholder: 'General, study, finance…' },
         { name: 'body', label: 'Details', type: 'textarea' },
-      { name: 'remind_at', label: 'Remind me at', type: 'datetime-local' },
+        { name: 'remind_at', label: 'Remind me at', type: 'datetime-local' },
       ]}
       records={rows.map((reminder) => ({
         id: reminder.id,
@@ -169,21 +234,20 @@ export function NotificationsPage() {
       onToggle={(id, read) => setRead(id, read)}
       onRetry={retry}
     >
-      {typeof Notification !== 'undefined' && notificationPermission !== 'granted' && (
-        <section className="panel settings-panel">
-          <div className="panel-heading"><div><h2>Browser notifications</h2><p>Allow this browser to show reminders at their scheduled time.</p></div></div>
-          <div className="settings-actions">
-            <button type="button" className="button button-primary" onClick={() => void enableBrowserNotifications()} disabled={notificationPermission === 'denied'}>
-              {notificationPermission === 'denied' ? 'Notifications blocked in browser' : 'Enable browser notifications'}
-            </button>
-          </div>
-        </section>
-      )}
-      {notificationPermission === 'unsupported' && (
-        <section className="panel settings-panel">
-          <p className="workspace-state">This browser does not support desktop notifications. Reminders will remain available in your inbox.</p>
-        </section>
-      )}
+      <section className="panel settings-panel">
+        <div className="panel-heading"><div><h2>Push notifications</h2><p>Enable this device to receive scheduled reminders, including when LifeOS is closed.</p></div></div>
+        {pushChecking && <p className="workspace-state" role="status">Checking this device…</p>}
+        {!pushChecking && notificationPermission === 'unsupported' && <p className="workspace-state">This browser does not support push notifications. On iPhone or iPad, add LifeOS to your Home Screen and open the installed app to enable push.</p>}
+        {!webPushPublicKey && <p className="workspace-error" role="alert">Push notifications are not configured for this site yet.</p>}
+        {notificationPermission === 'denied' && <p className="workspace-error" role="alert">Notifications are blocked by your browser. Change this site’s notification permission in browser settings.</p>}
+        {pushEnabled && <p className="workspace-success" role="status">This device is subscribed to LifeOS push reminders.</p>}
+        {pushError && <p className="workspace-error" role="alert">{pushError}</p>}
+        <div className="settings-actions">
+          {pushEnabled
+            ? <button type="button" className="button button-primary" onClick={() => void disablePushNotifications()} disabled={pushBusy || pushChecking}>{pushBusy ? 'Updating…' : 'Disable on this device'}</button>
+            : <button type="button" className="button button-primary" onClick={() => void enablePushNotifications()} disabled={pushBusy || pushChecking || !webPushPublicKey || notificationPermission === 'unsupported' || notificationPermission === 'denied'}>{pushBusy ? 'Enabling…' : 'Enable on this device'}</button>}
+        </div>
+      </section>
     </RecordWorkspace>
   )
 }

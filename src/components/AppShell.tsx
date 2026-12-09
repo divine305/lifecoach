@@ -11,12 +11,31 @@ import {
   Search,
   Sparkles,
   Sun,
+  Download,
   CheckSquare,
   X,
 } from 'lucide-react'
 import { navigationGroups, utilityNavigation } from '../data/navigation'
 import { useAuth } from '../contexts/useAuth'
 import { supabase } from '../lib/supabase'
+
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
+
+let deferredInstallPrompt: InstallPromptEvent | null = null
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault()
+    deferredInstallPrompt = event as InstallPromptEvent
+    window.dispatchEvent(new Event('lifeos-install-prompt'))
+  })
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null
+    window.dispatchEvent(new Event('lifeos-app-installed'))
+  })
+}
 
 type AppShellProps = {
   theme: 'dark' | 'light'
@@ -30,6 +49,8 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const [themeError, setThemeError] = useState<string | null>(null)
   const [unreadNotifications, setUnreadNotifications] = useState(0)
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(deferredInstallPrompt)
+  const [installError, setInstallError] = useState<string | null>(null)
   const location = useLocation()
   const navigate = useNavigate()
   const { profile, signOut, user } = useAuth()
@@ -43,6 +64,17 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
   const pageTitle = location.pathname === '/dashboard'
     ? 'Dashboard'
     : location.pathname.split('/').pop()?.replaceAll('-', ' ') ?? 'Dashboard'
+
+  useEffect(() => {
+    const handleInstallPrompt = () => setInstallPrompt(deferredInstallPrompt)
+    const handleInstalled = () => setInstallPrompt(null)
+    window.addEventListener('lifeos-install-prompt', handleInstallPrompt)
+    window.addEventListener('lifeos-app-installed', handleInstalled)
+    return () => {
+      window.removeEventListener('lifeos-install-prompt', handleInstallPrompt)
+      window.removeEventListener('lifeos-app-installed', handleInstalled)
+    }
+  }, [])
 
   useEffect(() => {
     const client = supabase
@@ -79,6 +111,19 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
     setThemeError(null)
     const error = await onToggleTheme()
     if (error) setThemeError(error)
+  }
+  const handleInstall = async () => {
+    if (!installPrompt) return
+    setInstallError(null)
+    try {
+      await installPrompt.prompt()
+      const { outcome } = await installPrompt.userChoice
+      deferredInstallPrompt = null
+      setInstallPrompt(null)
+      if (outcome === 'accepted') setInstallError(null)
+    } catch (error: unknown) {
+      setInstallError(error instanceof Error ? error.message : 'LifeOS could not be installed.')
+    }
   }
 
   return (
@@ -182,6 +227,7 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
             <button className="icon-button theme-toggle" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => void handleToggleTheme()}>
               {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
             </button>
+            {installPrompt && <button className="icon-button install-app-button" aria-label="Install LifeOS" title="Install LifeOS" onClick={() => void handleInstall()}><Download size={17} /></button>}
             <button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate('/notifications')}>
               <Bell size={17} />
               {unreadNotifications > 0 && <span className="notification-badge">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
@@ -189,6 +235,7 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
             <button className="topbar-create button button-primary" onClick={() => navigate('/planner')}><Plus size={16} /><span>Quick add</span></button>
           </div>
         </header>
+        {installError && <p className="workspace-error" role="alert">{installError}</p>}
         <Outlet />
       </main>
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">

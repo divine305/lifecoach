@@ -268,6 +268,16 @@ export type NotificationRow = {
   action_url: string | null
   remind_at: string | null
   delivered_at: string | null
+  push_claimed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type PushSubscriptionRow = {
+  endpoint: string
+  user_id: string
+  p256dh: string
+  auth: string
   created_at: string
   updated_at: string
 }
@@ -321,6 +331,7 @@ export type Database = {
       note_folders: TableShape<NoteFolderRow>
       notes: TableShape<NoteRow>
       notifications: TableShape<NotificationRow>
+      push_subscriptions: TableShape<PushSubscriptionRow>
       ai_conversations: TableShape<AiConversationRow>
       ai_messages: TableShape<AiMessageRow>
     }
@@ -348,6 +359,16 @@ export type Database = {
           p_timezone: string
         }
         Returns: undefined
+      }
+      claim_due_push_notifications: {
+        Args: { p_limit?: number }
+        Returns: Array<{
+          id: string
+          user_id: string
+          title: string
+          body: string
+          action_url: string | null
+        }>
       }
     }
     Enums: Record<string, never>

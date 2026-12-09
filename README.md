@@ -27,9 +27,10 @@ npm run build
 - `/onboarding` — authenticated student profile and preferences setup. Optional academic details can be skipped.
 - `/dashboard` — account-derived task, schedule, focus, grade, goal, weekly calendar, assignment, exam, habit, and monthly finance summaries; dashboard task actions persist to Supabase.
 - `/ai-coach` — private conversation history and a contextual AI coach for study planning and deadlines. Suggested tasks and calendar events require your confirmation before they are saved.
-- Protected application routes — planner, calendar, courses, assignments, exams, grades, focus timer, habits and daily completions, goals and milestones, manual finances, notes, in-app reminders, analytics, settings, and a private weekly review.
+- Protected application routes — planner, calendar, courses, assignments, exams, grades, focus timer, habits and daily completions, goals and milestones, manual finances, notes, scheduled push reminders, analytics, settings, and a private weekly review.
 - User records are stored in Supabase and queried by authenticated user; database row-level security is enabled for user-owned data.
-- Entries are manual. There is no bank sync, Google Calendar sync, email reminder, or push notification integration.
+- LifeOS is installable as a PWA on supported browsers. Scheduled reminders use browser push and Supabase server-side scheduling; this requires the push setup below.
+- Entries are manual. There is no bank sync, Google Calendar sync, or email reminder integration.
 - Theme and profile preferences are saved to the user's account; the theme is also cached locally.
 
 ## Supabase setup
@@ -39,7 +40,20 @@ npm run build
 3. In Supabase Authentication settings, set the Site URL to your frontend origin and allow redirects to `<frontend-origin>/onboarding` and `<frontend-origin>/reset-password`.
 4. Restart Vite after changing environment variables.
 
-The migrations create profiles, preferences, and the LifeOS tables; enable RLS for every user-owned table; constrain related rows to the same owner; and create profile/preferences rows when an auth user is registered. Build and lint checks do not replace testing against your configured Supabase project.
+The migrations create profiles, preferences, and the LifeOS tables; enable RLS for every user-owned table; constrain related rows to the same owner; and create profile/preferences rows when an auth user is registered. The web-push migration also installs a one-minute Supabase Cron job; it only calls the push function after its two Vault secrets are configured. Build and lint checks do not replace testing against your configured Supabase project.
+
+### Installable app and scheduled push reminders
+
+The manifest and service worker make LifeOS installable and enable Web Push. The server sends reminders while the app is closed; a browser still needs to have allowed notifications and the device needs an active push subscription.
+
+1. Apply `supabase/migrations/20261209120000_lifeos_web_push.sql` to the same Supabase project. For a database migrated manually, run this new migration once in the SQL Editor.
+2. Generate a unique VAPID key pair and cron secret from the repository root with `npm run generate:vapid`. Keep the terminal output private. If you run it again, update every location with the newly generated values.
+3. Add `VITE_WEB_PUSH_PUBLIC_KEY` to `.env.local` and Netlify's environment variables using the generated public key. Add the same public key, the generated private key, `PUSH_CRON_SECRET`, `VAPID_SUBJECT` (for example `mailto:you@example.com`), and `LIFEOS_ALLOWED_ORIGINS` (comma-separated local and deployed HTTPS origins) to Supabase Edge Function secrets. Never put the VAPID private key or cron secret in a `VITE_*` variable or commit them.
+4. In Supabase **Vault**, create secrets named `lifeos_project_url` (the project URL, such as `https://<project-ref>.supabase.co`) and `lifeos_push_cron_secret` (the exact same value as `PUSH_CRON_SECRET`). The scheduled job created by the migration reads these secrets and calls the Edge Function every minute.
+5. Deploy the two Edge Functions with the Supabase CLI: `npx supabase functions deploy manage-push-subscription --project-ref <project-ref>` and `npx supabase functions deploy push-reminders --project-ref <project-ref>`.
+6. Trigger a Netlify deploy after setting `VITE_WEB_PUSH_PUBLIC_KEY`. Open LifeOS over HTTPS, sign in, visit **Reminders**, and select **Enable on this device**. Install from the browser's install control/menu (on iOS/iPadOS 16.4+, use Safari **Share → Add to Home Screen** before enabling push).
+
+The VAPID private key is used only by the push sender. Push subscriptions are stored server-side and are associated with the signed-in user; browser clients cannot read the subscription table directly.
 
 ### AI Life Coach setup
 
@@ -51,7 +65,7 @@ The function validates the signed-in user, loads only that user's relevant recor
 
 1. Push the project to a Git provider and import that repository in Netlify.
 2. Netlify reads `netlify.toml`: build command `npm run build`, publish directory `dist`, and a single-page-app redirect for React Router routes.
-3. In **Site configuration → Environment variables**, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` using the Supabase project URL and publishable key. Never add a service-role or secret key.
+3. In **Site configuration → Environment variables**, add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_WEB_PUSH_PUBLIC_KEY` using the Supabase project URL, publishable key, and generated VAPID public key. Never add a service-role or private key.
 4. Deploy the site, then copy its primary HTTPS URL (for example, `https://your-site.netlify.app`).
 5. In Supabase **Authentication → URL Configuration**, set the Site URL to that HTTPS origin and add `<site-url>/onboarding` and `<site-url>/reset-password` as redirect URLs.
 6. Add the deployed origin to `LIFEOS_ALLOWED_ORIGINS` in Supabase Edge Function secrets if using the AI coach.
