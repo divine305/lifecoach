@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Bell,
@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { navigationGroups, utilityNavigation } from '../data/navigation'
 import { useAuth } from '../contexts/useAuth'
+import { supabase } from '../lib/supabase'
 
 type AppShellProps = {
   theme: 'dark' | 'light'
@@ -28,6 +29,7 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [signOutError, setSignOutError] = useState<string | null>(null)
   const [themeError, setThemeError] = useState<string | null>(null)
+  const [unreadNotifications, setUnreadNotifications] = useState(0)
   const location = useLocation()
   const navigate = useNavigate()
   const { profile, signOut, user } = useAuth()
@@ -41,6 +43,31 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
   const pageTitle = location.pathname === '/dashboard'
     ? 'Dashboard'
     : location.pathname.split('/').pop()?.replaceAll('-', ' ') ?? 'Dashboard'
+
+  useEffect(() => {
+    const client = supabase
+    if (!user || !client) return
+
+    let active = true
+    const loadUnread = async () => {
+      const { count, error } = await client
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', user.id)
+        .is('read_at', null)
+      if (!error && active) setUnreadNotifications(count ?? 0)
+    }
+    void loadUnread()
+
+    const channel = client.channel(`notifications-${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${user.id}` }, () => void loadUnread())
+      .subscribe()
+
+    return () => {
+      active = false
+      void client.removeChannel(channel)
+    }
+  }, [user])
 
   const closeSidebar = () => setSidebarOpen(false)
   const handleSignOut = async () => {
@@ -157,6 +184,7 @@ export function AppShell({ theme, onToggleTheme }: AppShellProps) {
             </button>
             <button className="icon-button notification-button" aria-label="View notifications" onClick={() => navigate('/notifications')}>
               <Bell size={17} />
+              {unreadNotifications > 0 && <span className="notification-badge">{unreadNotifications > 99 ? '99+' : unreadNotifications}</span>}
             </button>
             <button className="topbar-create button button-primary" onClick={() => navigate('/planner')}><Plus size={16} /><span>Quick add</span></button>
           </div>

@@ -266,6 +266,8 @@ export type NotificationRow = {
   notification_type: string
   read_at: string | null
   action_url: string | null
+  remind_at: string | null
+  delivered_at: string | null
   created_at: string
   updated_at: string
 }
