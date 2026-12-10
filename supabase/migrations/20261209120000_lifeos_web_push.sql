@@ -2,9 +2,9 @@ create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
 alter table public.notifications
-  add column push_claimed_at timestamptz;
+  add column if not exists push_claimed_at timestamptz;
 
-create table public.push_subscriptions (
+create table if not exists public.push_subscriptions (
   endpoint text primary key check (endpoint like 'https://%'),
   user_id uuid not null references auth.users(id) on delete cascade,
   p256dh text not null,
@@ -16,21 +16,33 @@ create table public.push_subscriptions (
   check (char_length(auth) between 16 and 100)
 );
 
-create index push_subscriptions_user_idx on public.push_subscriptions (user_id);
+create index if not exists push_subscriptions_user_idx on public.push_subscriptions (user_id);
 
-create trigger push_subscriptions_set_updated_at
-  before update on public.push_subscriptions
-  for each row execute function public.set_updated_at();
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_trigger
+    where tgname = 'push_subscriptions_set_updated_at'
+      and tgrelid = 'public.push_subscriptions'::regclass
+      and not tgisinternal
+  ) then
+    create trigger push_subscriptions_set_updated_at
+      before update on public.push_subscriptions
+      for each row execute function public.set_updated_at();
+  end if;
+end;
+$$;
 
 alter table public.push_subscriptions enable row level security;
 revoke all on public.push_subscriptions from public, anon, authenticated;
 grant all on public.push_subscriptions to service_role;
 
-create index notifications_push_due_idx
+create index if not exists notifications_push_due_idx
   on public.notifications (remind_at, push_claimed_at)
   where remind_at is not null and delivered_at is null and read_at is null;
 
-create function public.claim_due_push_notifications(p_limit integer default 100)
+create or replace function public.claim_due_push_notifications(p_limit integer default 100)
 returns table (
   id uuid,
   user_id uuid,
@@ -83,21 +95,31 @@ $$;
 revoke all on function public.claim_due_push_notifications(integer) from public, anon, authenticated;
 grant execute on function public.claim_due_push_notifications(integer) to service_role;
 
-select cron.schedule(
-  'lifeos-push-reminders',
-  '* * * * *',
-  $job$
-    select net.http_post(
-      url := project_url.decrypted_secret || '/functions/v1/push-reminders',
-      headers := jsonb_build_object(
-        'Content-Type', 'application/json',
-        'x-push-cron-secret', cron_secret.decrypted_secret
-      ),
-      body := '{}'::jsonb
-    )
-    from vault.decrypted_secrets as project_url
-    cross join vault.decrypted_secrets as cron_secret
-    where project_url.name = 'lifeos_project_url'
-      and cron_secret.name = 'lifeos_push_cron_secret';
-  $job$
-);
+do $$
+begin
+  if not exists (
+    select 1
+    from cron.job
+    where jobname = 'lifeos-push-reminders'
+  ) then
+    perform cron.schedule(
+      'lifeos-push-reminders',
+      '* * * * *',
+      $job$
+        select net.http_post(
+          url := project_url.decrypted_secret || '/functions/v1/push-reminders',
+          headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'x-push-cron-secret', cron_secret.decrypted_secret
+          ),
+          body := '{}'::jsonb
+        )
+        from vault.decrypted_secrets as project_url
+        cross join vault.decrypted_secrets as cron_secret
+        where project_url.name = 'lifeos_project_url'
+          and cron_secret.name = 'lifeos_push_cron_secret';
+      $job$
+    );
+  end if;
+end;
+$$;
