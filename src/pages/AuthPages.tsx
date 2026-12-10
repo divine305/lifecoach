@@ -51,6 +51,17 @@ function messageFromError(error: unknown) {
   return 'The request could not be completed. Please try again.'
 }
 
+function friendlyAuthError(error: unknown) {
+  const message = messageFromError(error).toLowerCase()
+  if (message.includes('email rate limit') || message.includes('too many requests') || message.includes('rate limit')) {
+    return 'Too many emails were requested. Please wait a few minutes before trying again. LifeOS is also configured to use signup confirmation, so avoid resubmitting the form.'
+  }
+  if (message.includes('user already registered') || message.includes('already been registered')) {
+    return 'An account with this email already exists. Try signing in or resetting your password.'
+  }
+  return messageFromError(error)
+}
+
 function useRedirectAuthenticated() {
   const { isLoading, profile, user } = useAuth()
   const navigate = useNavigate()
@@ -164,7 +175,7 @@ export function LoginPage() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email: values.email, password: values.password })
       if (error) {
-        setServerError(error.message)
+        setServerError(friendlyAuthError(error))
         return
       }
       const returnTo = (location.state as { from?: string } | null)?.from
@@ -219,7 +230,7 @@ export function RegisterPage() {
         },
       })
       if (error) {
-        setServerError(error.message)
+        setServerError(friendlyAuthError(error))
         return
       }
       if (data.session) {
@@ -272,7 +283,7 @@ export function ForgotPasswordPage() {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/reset-password`,
       })
-      if (error) setServerError(error.message)
+      if (error) setServerError(friendlyAuthError(error))
       else setConfirmationMessage('If an account exists for that address, a password reset email is on its way.')
     } catch (error: unknown) {
       setServerError(messageFromError(error))

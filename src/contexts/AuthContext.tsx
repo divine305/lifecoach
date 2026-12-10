@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PropsWithChildren } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
@@ -31,13 +31,11 @@ async function fetchStudentData(userId: string) {
 export function AuthProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null)
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured)
-  const [isAuthTransitioning, setIsAuthTransitioning] = useState(false)
   const [authError, setAuthError] = useState<string | null>(null)
   const [profile, setProfile] = useState<ProfileRow | null>(null)
   const [preferences, setPreferences] = useState<UserPreferencesRow | null>(null)
   const [profileLoadedForUser, setProfileLoadedForUser] = useState<string | null>(null)
   const [profileError, setProfileError] = useState<string | null>(null)
-  const authTransitionTimer = useRef<number | null>(null)
   const user = session?.user ?? null
   const profileLoading = Boolean(user && profileLoadedForUser !== user.id)
 
@@ -47,20 +45,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
 
     let active = true
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return
-      if (nextSession && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) {
-        if (authTransitionTimer.current !== null) window.clearTimeout(authTransitionTimer.current)
-        setIsAuthTransitioning(true)
-        authTransitionTimer.current = window.setTimeout(() => {
-          authTransitionTimer.current = null
-          if (active) setIsAuthTransitioning(false)
-        }, 5000)
-      } else if (event === 'SIGNED_OUT') {
-        if (authTransitionTimer.current !== null) window.clearTimeout(authTransitionTimer.current)
-        authTransitionTimer.current = null
-        setIsAuthTransitioning(false)
-      }
       setSession(nextSession)
       setProfile(null)
       setPreferences(null)
@@ -89,10 +75,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => {
       active = false
       subscription.unsubscribe()
-      if (authTransitionTimer.current !== null) {
-        window.clearTimeout(authTransitionTimer.current)
-        authTransitionTimer.current = null
-      }
     }
   }, [])
 
@@ -168,13 +150,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
     preferences,
     isConfigured: isSupabaseConfigured,
     isLoading: authLoading || profileLoading,
-    isAuthTransitioning,
     authError,
     profileError,
     refreshProfile,
     signOut,
     updateThemePreference,
-  }), [user, session, profile, preferences, authLoading, profileLoading, isAuthTransitioning, authError, profileError, refreshProfile, signOut, updateThemePreference])
+  }), [user, session, profile, preferences, authLoading, profileLoading, authError, profileError, refreshProfile, signOut, updateThemePreference])
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

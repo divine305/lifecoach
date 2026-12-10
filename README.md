@@ -42,6 +42,10 @@ npm run build
 
 The migrations create profiles, preferences, and the LifeOS tables; enable RLS for every user-owned table; constrain related rows to the same owner; and create profile/preferences rows when an auth user is registered. The web-push migration also installs a one-minute Supabase Cron job; it only calls the push function after its two Vault secrets are configured. Build and lint checks do not replace testing against your configured Supabase project.
 
+### Email delivery
+
+The email-rate-limit message is returned by Supabase before LifeOS can create the account. For public signups, configure Supabase **Authentication → SMTP Settings** with a real provider (Resend, SendGrid, Postmark, or another SMTP provider), then set the same deployed origin in **Authentication → URL Configuration**. Supabase's built-in email service is intended for development and has strict sending limits.
+
 ### Installable app and scheduled push reminders
 
 The manifest and service worker make LifeOS installable and enable Web Push. The server sends reminders while the app is closed; a browser still needs to have allowed notifications and the device needs an active push subscription.

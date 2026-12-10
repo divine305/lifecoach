@@ -3,7 +3,50 @@ self.addEventListener('install', (event) => {
 })
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim())
+  event.waitUntil(
+    Promise.all([
+      caches.keys().then((keys) => Promise.all(
+        keys
+          .filter((key) => key.startsWith('lifeos-') && !['lifeos-shell-v1', 'lifeos-assets-v1'].includes(key))
+          .map((key) => caches.delete(key)),
+      )),
+      self.clients.claim(),
+    ]),
+  )
+})
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return
+  const requestUrl = new URL(event.request.url)
+  if (requestUrl.origin !== self.location.origin) return
+
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone()
+            caches.open('lifeos-shell-v1').then((cache) => cache.put('/index.html', copy))
+          }
+          return response
+        })
+        .catch(async () => {
+          const cached = await caches.match('/index.html')
+          return cached || Response.error()
+        }),
+    )
+    return
+  }
+
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request).then((response) => {
+      if (response.ok) {
+        const copy = response.clone()
+        caches.open('lifeos-assets-v1').then((cache) => cache.put(event.request, copy))
+      }
+      return response
+    })),
+  )
 })
 
 self.addEventListener('push', (event) => {

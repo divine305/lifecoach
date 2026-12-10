@@ -1,9 +1,14 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Command } from 'lucide-react'
 import { AppShell } from './components/AppShell'
 import { useAuth } from './contexts/useAuth'
 import './App.css'
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>
+}
 
 const Dashboard = lazy(() => import('./pages/Dashboard').then((module) => ({ default: module.Dashboard })))
 const Landing = lazy(() => import('./pages/Landing').then((module) => ({ default: module.Landing })))
@@ -64,7 +69,9 @@ function RequireAuth() {
 function App() {
   const [initialTheme] = useState(getInitialTheme)
   const [themeOverride, setThemeOverride] = useState<{ userId: string | null; theme: 'dark' | 'light' } | null>(null)
-  const { preferences, updateThemePreference, user, isAuthTransitioning } = useAuth()
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const [installDismissed, setInstallDismissed] = useState(() => sessionStorage.getItem('lifeos-install-dismissed') === 'true')
+  const { preferences, updateThemePreference, user } = useAuth()
   const theme = themeOverride?.userId === (user?.id ?? null)
     ? themeOverride.theme
     : preferences?.theme ?? initialTheme
@@ -79,12 +86,32 @@ function App() {
     setAppTheme(next)
     return user ? updateThemePreference(next) : null
   }
+  
+  useEffect(() => {
+    const handleBeforeInstall = (event: Event) => {
+      event.preventDefault()
+      setInstallPrompt(event as BeforeInstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall)
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
+  }, [])
 
-  if (isAuthTransitioning) return <LoadingPage />
+  const dismissInstall = () => {
+    sessionStorage.setItem('lifeos-install-dismissed', 'true')
+    setInstallDismissed(true)
+  }
+
+  const installApp = async () => {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    await installPrompt.userChoice
+    setInstallPrompt(null)
+  }
 
   return (
-    <Suspense fallback={<LoadingPage />}>
-      <Routes>
+    <>
+      <Suspense fallback={<LoadingPage />}>
+        <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
@@ -97,8 +124,20 @@ function App() {
             <Route path="*" element={<ModulePage onThemeChange={setAppTheme} />} />
           </Route>
         </Route>
-      </Routes>
-    </Suspense>
+        </Routes>
+      </Suspense>
+      {installPrompt && !installDismissed && (
+        <aside className="install-banner" role="dialog" aria-label="Install LifeOS">
+          <span className="brand-mark"><Command size={18} /></span>
+          <div>
+            <strong>Keep LifeOS close</strong>
+            <small>Install for a faster, app-like experience.</small>
+          </div>
+          <button className="install-banner-dismiss" type="button" onClick={dismissInstall} aria-label="Dismiss install prompt">×</button>
+          <button className="install-banner-action" type="button" onClick={installApp}>Install</button>
+        </aside>
+      )}
+    </>
   )
 }
 
