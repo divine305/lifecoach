@@ -53,7 +53,7 @@ function validKey(value: unknown, minimum: number, maximum: number): value is st
 
 Deno.serve(async (request) => {
   const origin = request.headers.get('origin') ?? ''
-  if (request.method === 'OPTIONS') return new Response('ok', { status: 204, headers: responseHeaders(origin) })
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: responseHeaders(origin) })
   if (request.method !== 'POST') return jsonResponse(405, { error: 'Use POST to manage push notifications.' }, origin)
 
   const authorization = request.headers.get('authorization') ?? ''
