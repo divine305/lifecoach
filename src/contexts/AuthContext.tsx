@@ -43,9 +43,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!supabase) {
       return
     }
+    const supabaseClient = supabase
 
     let active = true
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } } = supabaseClient.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return
       setSession(nextSession)
       setProfile(null)
@@ -56,7 +57,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setAuthLoading(false)
     })
 
-    void supabase.auth.getSession().then(({ data, error }) => {
+    void supabaseClient.auth.getSession().then(({ data, error }) => {
       if (!active) return
       if (error) setAuthError(error.message)
       setSession(data.session)
@@ -72,8 +73,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setAuthLoading(false)
     })
 
+    const handleVisibility = () => {
+      if (document.visibilityState !== 'visible') return
+      void supabaseClient.auth.getSession().then(({ data, error }) => {
+        if (!active) return
+        if (error) {
+          setAuthError(error.message)
+          return
+        }
+        setSession(data.session)
+      }).catch((error: unknown) => {
+        if (!active) return
+        setAuthError(errorMessage(error))
+      })
+    }
+    document.addEventListener('visibilitychange', handleVisibility)
+
     return () => {
       active = false
+      document.removeEventListener('visibilitychange', handleVisibility)
       subscription.unsubscribe()
     }
   }, [])

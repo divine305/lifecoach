@@ -70,6 +70,7 @@ function App() {
   const [initialTheme] = useState(getInitialTheme)
   const [themeOverride, setThemeOverride] = useState<{ userId: string | null; theme: 'dark' | 'light' } | null>(null)
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null)
+  const [installInstructions, setInstallInstructions] = useState<string | null>(null)
   const [installDismissed, setInstallDismissed] = useState(() => sessionStorage.getItem('lifeos-install-dismissed') === 'true')
   const { preferences, updateThemePreference, user } = useAuth()
   const theme = themeOverride?.userId === (user?.id ?? null)
@@ -93,8 +94,18 @@ function App() {
       setInstallPrompt(event as BeforeInstallPromptEvent)
     }
     window.addEventListener('beforeinstallprompt', handleBeforeInstall)
+    const standalone = window.matchMedia('(display-mode: standalone)').matches
+      || ('standalone' in navigator && (navigator as Navigator & { standalone?: boolean }).standalone === true)
+    if (!standalone && !installDismissed) {
+      const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+      if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+        setInstallInstructions('Use Safari Share > Add to Home Screen.')
+      } else if (mobile) {
+        setInstallInstructions('Use Chrome menu > Add to Home screen.')
+      }
+    }
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall)
-  }, [])
+  }, [installDismissed])
 
   const dismissInstall = () => {
     sessionStorage.setItem('lifeos-install-dismissed', 'true')
@@ -126,15 +137,17 @@ function App() {
         </Route>
         </Routes>
       </Suspense>
-      {installPrompt && !installDismissed && (
+      {(installPrompt || installInstructions) && !installDismissed && (
         <aside className="install-banner" role="dialog" aria-label="Install LifeOS">
           <span className="brand-mark"><Command size={18} /></span>
           <div>
             <strong>Keep LifeOS close</strong>
-            <small>Install for a faster, app-like experience.</small>
+            <small>{installPrompt ? 'Install for a faster, app-like experience.' : installInstructions}</small>
           </div>
           <button className="install-banner-dismiss" type="button" onClick={dismissInstall} aria-label="Dismiss install prompt">×</button>
-          <button className="install-banner-action" type="button" onClick={installApp}>Install</button>
+          <button className="install-banner-action" type="button" onClick={installPrompt ? installApp : dismissInstall}>
+            {installPrompt ? 'Install' : 'Got it'}
+          </button>
         </aside>
       )}
     </>

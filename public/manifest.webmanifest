@@ -6,6 +6,10 @@
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "launch_handler": {
+    "client_mode": "navigate-existing"
+  },
   "background_color": "#0b0d14",
   "theme_color": "#0b0d14",
   "categories": ["education", "productivity", "lifestyle"],
